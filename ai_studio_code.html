@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Neon Snake: Speed Edition</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;700&display=swap');
+
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #08080c;
+            background-image: 
+                linear-gradient(rgba(18, 16, 30, 0.9), rgba(18, 16, 30, 0.9)),
+                url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0MCIgaGVpZ2h0PSI0MCIgdmlld0JveD0iMCAwIDQwIDQwIj48ZyBmaWxsLXJ1bGU9ImV2ZW5vZGQiPjxwYXRoIGQ9Ik0wIDQwaDQwVjBIMHY0MHptMS0xaDM4VjFIMUM5eiIgZmlsbD0iIzIyMiIgZmlsbC1vcGFjaXR5PSIwLjEiLz48L2c+PC9zdmc+');
+            color: #fff;
+            font-family: 'Rajdhani', sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            user-select: none;
+        }
+
+        /* 游戏外壳：发光流光边框 */
+        .game-wrapper {
+            position: relative;
+            padding: 3px;
+            border-radius: 14px;
+            background: linear-gradient(90deg, #ff00cc, #00ffcc, #ff00cc);
+            background-size: 200% 100%;
+            animation: borderFlow 4s linear infinite;
+            box-shadow: 0 0 50px rgba(0, 0, 0, 0.5);
+        }
+
+        @keyframes borderFlow {
+            0% { background-position: 0% 50%; }
+            100% { background-position: 200% 50%; }
+        }
+
+        canvas {
+            display: block;
+            background: #0a0a10;
+            border-radius: 10px;
+            /* 消除浏览器默认的抗锯齿，让像素对齐更精准（可选） */
+            image-rendering: pixelated; 
+        }
+
+        /* UI 顶栏 */
+        .ui-bar {
+            position: absolute;
+            top: 15px;
+            left: 0;
+            width: 100%;
+            padding: 0 20px;
+            box-sizing: border-box;
+            display: flex;
+            justify-content: space-between;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        .stat-item {
+            background: rgba(0, 0, 0, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            padding: 6px 16px;
+            border-radius: 20px;
+            backdrop-filter: blur(4px);
+            text-align: center;
+        }
+
+        .label {
+            display: block;
+            font-size: 0.75rem;
+            color: #888;
+            letter-spacing: 1px;
+            margin-bottom: 2px;
+        }
+
+        .value {
+            font-size: 1.4rem;
+            font-weight: 700;
+        }
+
+        #score-val { color: #00ffcc; text-shadow: 0 0 10px rgba(0, 255, 204, 0.3); }
+        #speed-val { color: #ff00cc; text-shadow: 0 0 10px rgba(255, 0, 204, 0.3); }
+
+        /* 游戏结束/开始 遮罩 */
+        .overlay {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: rgba(10, 10, 16, 0.9);
+            backdrop-filter: blur(8px);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 20;
+            border-radius: 10px;
+            transition: all 0.3s ease;
+        }
+
+        .overlay.hidden {
+            opacity: 0;
+            pointer-events: none;
+            transform: scale(0.9);
+        }
+
+        h1 {
+            font-size: 3rem;
+            margin: 0 0 10px 0;
+            color: #fff;
+            text-transform: uppercase;
+            letter-spacing: 4px;
+            background: -webkit-linear-gradient(#fff, #888);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .btn {
+            background: transparent;
+            color: #00ffcc;
+            border: 2px solid #00ffcc;
+            padding: 12px 40px;
+            font-size: 1.2rem;
+            font-family: inherit;
+            font-weight: bold;
+            cursor: pointer;
+            margin-top: 20px;
+            transition: all 0.2s;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            box-shadow: 0 0 15px rgba(0, 255, 204, 0.1);
+        }
+
+        .btn:hover {
+            background: #00ffcc;
+            color: #000;
+            box-shadow: 0 0 30px rgba(0, 255, 204, 0.6);
+            transform: translateY(-2px);
+        }
+
+        /* 浮动文字 */
+        .floater {
+            position: absolute;
+            font-weight: bold;
+            pointer-events: none;
+            animation: floatUp 0.8s ease-out forwards;
+        }
+        
+        @keyframes floatUp {
+            0% { opacity: 1; transform: translateY(0) scale(1); }
+            100% { opacity: 0; transform: translateY(-30px) scale(1.2); }
+        }
+
+    </style>
+</head>
+<body>
+
+    <div class="game-wrapper">
+        <div class="ui-bar">
+            <div class="stat-item">
+                <span class="label">SCORE</span>
+                <div class="value" id="score-val">0</div>
+            </div>
+            <div class="stat-item">
+                <span class="label">SPEED</span>
+                <div class="value" id="speed-val">1x</div>
+            </div>
+        </div>
+
+        <canvas id="gameCanvas"></canvas>
+
+        <div id="overlay" class="overlay">
+            <h1>Neon Snake</h1>
+            <div style="color: #666; margin-bottom: 5px;">EAT TO ACCELERATE</div>
+            <div style="font-size: 0.9rem; color: #888;">High Score: <span id="high-score">0</span></div>
+            <button class="btn" onclick="game.start()">START</button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * 游戏核心逻辑类
+         */
+        class SnakeGame {
+            constructor() {
+                this.canvas = document.getElementById('gameCanvas');
+                this.ctx = this.canvas.getContext('2d');
+                
+                // 逻辑网格配置
+                this.gridSize = 20; 
+                this.tileCount = 25; // 25x25 = 500px 基础宽度
+                
+                // 适配高分屏 (Retina)
+                this.resizeCanvas();
+                window.addEventListener('resize', () => this.resizeCanvas());
+
+                // 游戏状态
+                this.score = 0;
+                this.highScore = localStorage.getItem('snake_hs_v3') || 0;
+                this.isRunning = false;
+                this.isPaused = false;
+
+                // 速度控制 (核心优化)
+                this.lastTime = 0;
+                this.moveTimer = 0;
+                this.baseSpeed = 160; // 初始移动间隔 (ms)
+                this.currentSpeed = this.baseSpeed;
+                this.minSpeed = 50;   // 最快移动间隔 (ms)
+
+                // 实体
+                this.snake = [];
+                this.velocity = { x: 0, y: 0 };
+                this.nextVelocity = { x: 0, y: 0 }; // 输入缓冲，防止按键冲突
+                this.food = { x: 10, y: 10, type: 'normal' };
+                this.particles = [];
+
+                // UI 元素
+                this.uiScore = document.getElementById('score-val');
+                this.uiSpeed = document.getElementById('speed-val');
+                this.uiHigh = document.getElementById('high-score');
+                this.overlay = document.getElementById('overlay');
+                
+                this.uiHigh.innerText = this.highScore;
+
+                // 绑定输入
+                document.addEventListener('keydown', this.handleInput.bind(this));
+                
+                // 启动渲染循环
+                requestAnimationFrame(this.loop.bind(this));
+            }
+
+            resizeCanvas() {
+                // 逻辑尺寸
+                const logicWidth = this.tileCount * this.gridSize;
+                const logicHeight = this.tileCount * this.gridSize;
+
+                // CSS 显示尺寸
+                this.canvas.style.width = `${logicWidth}px`;
+                this.canvas.style.height = `${logicHeight}px`;
+
+                // 实际物理像素 (优化清晰度)
+                const dpr = window.devicePixelRatio || 1;
+                this.canvas.width = logicWidth * dpr;
+                this.canvas.height = logicHeight * dpr;
+                this.ctx.scale(dpr, dpr);
+            }
+
+            start() {
+                this.snake = [
+                    { x: 10, y: 10 },
+                    { x: 9, y: 10 },
+                    { x: 8, y: 10 }
+                ];
+                this.velocity = { x: 1, y: 0 };
+                this.nextVelocity = { x: 1, y: 0 };
+                this.score = 0;
+                this.currentSpeed = this.baseSpeed;
+                this.particles = [];
+                this.isRunning = true;
+                this.isPaused = false;
+                this.spawnFood();
+                this.updateUI();
+                
+                this.overlay.classList.add('hidden');
+                this.lastTime = performance.now();
+            }
+
+            loop(currentTime) {
+                requestAnimationFrame(this.loop.bind(this));
+
+                if (!this.isRunning || this.isPaused) {
+                    this.lastTime = currentTime; // 暂停时不累积时间
+                    return;
+                }
+
+                // 计算时间增量 (Delta Time)
+                const deltaTime = currentTime - this.lastTime;
+                this.lastTime = currentTime;
+
+                // 1. 逻辑更新 (控制速度)
+                this.moveTimer += deltaTime;
+                if (this.moveTimer >= this.currentSpeed) {
+                    this.update();
+                    this.moveTimer = 0; // 重置计时器
+                }
+
+                // 2. 视觉更新 (粒子动画，每一帧都跑)
+                this.updateParticles();
+
+                // 3. 渲染
+                this.draw();
+            }
+
+            update() {
+                // 应用缓冲的输入方向
+                this.velocity = this.nextVelocity;
+
+                const head = { 
+                    x: this.snake[0].x + this.velocity.x, 
+                    y: this.snake[0].y + this.velocity.y 
+                };
+
+                // 边界检测 (死亡)
+                if (head.x < 0 || head.x >= this.tileCount || head.y < 0 || head.y >= this.tileCount) {
+                    this.gameOver();
+                    return;
+                }
+
+                // 撞身检测
+                for (let part of this.snake) {
+                    if (head.x === part.x && head.y === part.y) {
+                        this.gameOver();
+                        return;
+                    }
+                }
+
+                this.snake.unshift(head);
+
+                // 吃食物检测
+                if (head.x === this.food.x && head.y === this.food.y) {
+                    this.handleEat();
+                } else {
+                    this.snake.pop();
+                }
+            }
+
+            handleEat() {
+                // 分数增加
+                const points = this.food.type === 'bonus' ? 50 : 10;
+                this.score += points;
+                
+                // 特效
+                const color = this.food.type === 'bonus' ? '#ffd700' : '#00ffcc';
+                this.createExplosion(this.food.x, this.food.y, color);
+                this.showFloatingText(points, this.food.x, this.food.y, color);
+
+                // 速度提升 (核心逻辑)
+                // 算法：每次吃东西，间隔减少 2ms，直到达到 minSpeed
+                if (this.currentSpeed > this.minSpeed) {
+                    this.currentSpeed -= 2; 
+                }
+
+                this.spawnFood();
+                this.updateUI();
+            }
+
+            spawnFood() {
+                let valid = false;
+                while (!valid) {
+                    this.food.x = Math.floor(Math.random() * this.tileCount);
+                    this.food.y = Math.floor(Math.random() * this.tileCount);
+                    
+                    // 简单的碰撞检查
+                    valid = true;
+                    for (let part of this.snake) {
+                        if (part.x === this.food.x && part.y === this.food.y) {
+                            valid = false;
+                            break;
+                        }
+                    }
+                }
+                // 10% 概率生成黄金奖励
+                this.food.type = Math.random() < 0.1 ? 'bonus' : 'normal';
+            }
+
+            updateParticles() {
+                for (let i = this.particles.length - 1; i >= 0; i--) {
+                    const p = this.particles[i];
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.life -= 0.02; // 淡出速度
+                    if (p.life <= 0) this.particles.splice(i, 1);
+                }
+            }
+
+            draw() {
+                // 清空 (使用半透明黑色制造拖尾效果，这里为了清晰度使用全清空)
+                this.ctx.fillStyle = '#0a0a10';
+                this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+
+                // 绘制网格 (优化：只画路径)
+                this.ctx.strokeStyle = '#161621';
+                this.ctx.lineWidth = 1;
+                this.ctx.beginPath();
+                for (let i = 0; i <= this.tileCount; i++) {
+                    const p = i * this.gridSize;
+                    this.ctx.moveTo(p, 0); this.ctx.lineTo(p, this.tileCount * this.gridSize);
+                    this.ctx.moveTo(0, p); this.ctx.lineTo(this.tileCount * this.gridSize, p);
+                }
+                this.ctx.stroke();
+
+                // 绘制食物
+                const fx = this.food.x * this.gridSize + this.gridSize/2;
+                const fy = this.food.y * this.gridSize + this.gridSize/2;
+                const fColor = this.food.type === 'bonus' ? '#ffd700' : '#ff00cc';
+                
+                this.ctx.shadowBlur = 15;
+                this.ctx.shadowColor = fColor;
+                this.ctx.fillStyle = fColor;
+                this.ctx.beginPath();
+                this.ctx.arc(fx, fy, this.gridSize/3, 0, Math.PI*2);
+                this.ctx.fill();
+                
+                // 奖励物品加个外圈动画
+                if(this.food.type === 'bonus') {
+                    this.ctx.strokeStyle = fColor;
+                    this.ctx.lineWidth = 2;
+                    this.ctx.beginPath();
+                    const pulse = (Math.sin(Date.now() / 100) + 1) * 3;
+                    this.ctx.arc(fx, fy, (this.gridSize/2) + pulse, 0, Math.PI*2);
+                    this.ctx.stroke();
+                }
+
+                this.ctx.shadowBlur = 0; // 重置
+
+                // 绘制蛇
+                this.snake.forEach((p, i) => {
+                    const isHead = i === 0;
+                    const x = p.x * this.gridSize;
+                    const y = p.y * this.gridSize;
+
+                    this.ctx.fillStyle = isHead ? '#fff' : `hsl(${170 + (i * 3)}, 100%, 50%)`;
+                    if (isHead) {
+                        this.ctx.shadowBlur = 20;
+                        this.ctx.shadowColor = '#00ffcc';
+                    }
+
+                    // 绘制稍微圆角的矩形，比球体更有科技感
+                    const gap = 1;
+                    this.ctx.fillRect(x + gap, y + gap, this.gridSize - gap*2, this.gridSize - gap*2);
+                    
+                    this.ctx.shadowBlur = 0;
+                });
+
+                // 绘制粒子
+                this.particles.forEach(p => {
+                    this.ctx.globalAlpha = p.life;
+                    this.ctx.fillStyle = p.color;
+                    this.ctx.beginPath();
+                    this.ctx.arc(p.x, p.y, 2, 0, Math.PI*2);
+                    this.ctx.fill();
+                });
+                this.ctx.globalAlpha = 1;
+            }
+
+            createExplosion(x, y, color) {
+                const cx = x * this.gridSize + this.gridSize/2;
+                const cy = y * this.gridSize + this.gridSize/2;
+                for (let i = 0; i < 12; i++) {
+                    const angle = Math.random() * Math.PI * 2;
+                    const speed = Math.random() * 2 + 1;
+                    this.particles.push({
+                        x: cx, y: cy,
+                        vx: Math.cos(angle) * speed,
+                        vy: Math.sin(angle) * speed,
+                        life: 1.0,
+                        color: color
+                    });
+                }
+                // 限制粒子总数，防止卡顿
+                if (this.particles.length > 100) {
+                    this.particles = this.particles.slice(this.particles.length - 100);
+                }
+            }
+
+            showFloatingText(text, x, y, color) {
+                const el = document.createElement('div');
+                el.className = 'floater';
+                el.innerText = `+${text}`;
+                el.style.color = color;
+                el.style.left = `${(x * this.gridSize) + this.canvas.offsetLeft}px`;
+                el.style.top = `${(y * this.gridSize) + this.canvas.offsetTop}px`;
+                document.body.appendChild(el);
+                setTimeout(() => el.remove(), 800); // 动画结束后移除 DOM
+            }
+
+            gameOver() {
+                this.isRunning = false;
+                if (this.score > this.highScore) {
+                    this.highScore = this.score;
+                    localStorage.setItem('snake_hs_v3', this.highScore);
+                    this.uiHigh.innerText = this.highScore;
+                }
+                
+                const title = this.overlay.querySelector('h1');
+                const btn = this.overlay.querySelector('.btn');
+                title.innerText = "GAME OVER";
+                btn.innerText = "TRY AGAIN";
+                this.overlay.classList.remove('hidden');
+            }
+
+            handleInput(e) {
+                if (e.code === 'Space') {
+                    if (this.isRunning) {
+                        this.isPaused = !this.isPaused;
+                        this.overlay.querySelector('h1').innerText = this.isPaused ? "PAUSED" : "NEON SNAKE";
+                        this.overlay.classList.toggle('hidden', !this.isPaused);
+                    } else if (!this.overlay.classList.contains('hidden')) {
+                        this.start();
+                    }
+                    return;
+                }
+
+                // 计算反向 (防止直接掉头)
+                const goingUp = this.velocity.y === -1;
+                const goingDown = this.velocity.y === 1;
+                const goingLeft = this.velocity.x === -1;
+                const goingRight = this.velocity.x === 1;
+
+                // 这里我们修改 nextVelocity 而不是 velocity
+                // 这样即使一帧内按多次，也只取最后一次有效的，或者配合 update 里的队列逻辑
+                // 为简单高效，这里直接判断当前 velocity
+                // *注意*：更完美的做法是判断 `nextVelocity`，防止快速双击导致的逻辑死胡同，
+                // 但在这个逻辑帧率下，直接判断 velocity 通常手感更好。
+                
+                switch(e.key) {
+                    case 'ArrowUp': case 'w': case 'W':
+                        if (!goingDown) this.nextVelocity = { x: 0, y: -1 }; break;
+                    case 'ArrowDown': case 's': case 'S':
+                        if (!goingUp) this.nextVelocity = { x: 0, y: 1 }; break;
+                    case 'ArrowLeft': case 'a': case 'A':
+                        if (!goingRight) this.nextVelocity = { x: -1, y: 0 }; break;
+                    case 'ArrowRight': case 'd': case 'D':
+                        if (!goingLeft) this.nextVelocity = { x: 1, y: 0 }; break;
+                }
+            }
+
+            updateUI() {
+                this.uiScore.innerText = this.score;
+                
+                // 计算速度倍率显示 (基准160ms)
+                // 速度越快数值越大: (160 / current) roughly
+                const speedMultiplier = (160 / this.currentSpeed).toFixed(1);
+                this.uiSpeed.innerText = speedMultiplier + 'x';
+            }
+        }
+
+        // 启动游戏实例
+        const game = new SnakeGame();
+
+    </script>
+</body>
+</html>
